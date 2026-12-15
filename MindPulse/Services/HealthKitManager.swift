@@ -32,10 +32,55 @@ extension HealthKitManager {
         healthStore.execute(query)
     }
     
+    /// Total time asleep for "last night": from 6 pm yesterday to now, merging
+    /// overlapping samples (Watch + iPhone can both write sleep) and ignoring
+    /// in-bed / awake segments. Returns hours, or nil when there is no data.
+    func fetchLastNightSleepHours(completion: @escaping (Double?) -> Void) {
+        guard let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else {
+            completion(nil)
+            return
+        }
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: Date())
+        let windowStart = calendar.date(byAdding: .hour, value: -6, to: startOfToday) ?? startOfToday
+        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: Date(), options: [])
+
+        let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
+            let asleepValues: Set<Int> = [
+                HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
+                HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+                HKCategoryValueSleepAnalysis.asleepREM.rawValue
+            ]
+            let intervals = (samples as? [HKCategorySample] ?? [])
+                .filter { asleepValues.contains($0.value) }
+                .map { ($0.startDate, $0.endDate) }
+                .sorted { $0.0 < $1.0 }
+
+            // Merge overlapping intervals so nothing is double counted.
+            var merged: [(Date, Date)] = []
+            for interval in intervals {
+                if let last = merged.last, interval.0 <= last.1 {
+                    merged[merged.count - 1].1 = max(last.1, interval.1)
+                } else {
+                    merged.append(interval)
+                }
+            }
+            let seconds = merged.reduce(0.0) { $0 + $1.1.timeIntervalSince($1.0) }
+            DispatchQueue.main.async {
+                completion(seconds > 0 ? seconds / 3600.0 : nil)
+            }
+        }
+        healthStore.execute(query)
+    }
+
     func observeSample(type: HKSampleType, updateHandler: @escaping () -> Void) {
-        let query = HKObserverQuery(sampleType: type, predicate: nil) { _, _, error in
-            if error != nil {
-                print("Observer error: \(error!.localizedDescription)")
+        let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completionHandler, error in
+            // HealthKit requires the completion handler to be called, otherwise
+            // background delivery is throttled and eventually stops.
+            defer { completionHandler() }
+            if let error = error {
+                print("Observer error: \(error.localizedDescription)")
                 return
             }
             DispatchQueue.main.async {

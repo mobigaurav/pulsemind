@@ -155,41 +155,18 @@ final class WatchHealthViewModel: ObservableObject {
     }
 
 
-    private func computeStressScore() {
-        guard let hr = heartRate,
-              let hrv = hrv else {
-            stressScore = -1; return
-        }
-
-        let normalizedHR = min(max((hr - 50) / 100, 0), 1)
-        let normalizedHRV = 1 - min(max((hrv - 20) / 100, 0), 1)
-        
-        var score = ((normalizedHR * 0.6) + (normalizedHRV * 0.4)) * 100
-
-        if let rr = respiratoryRate {
-            let rrFactor = min(max((rr - 12) / 8, 0), 1)  // assuming 12-20 is normal
-            score += rrFactor * 10  // small stress boost if high RR
-        }
-
-        if let oxygen = bloodOxygen, oxygen < 95 {
-            score += (95 - oxygen) * 1.5  // penalize low SpO2
-        }
-
-        stressScore = Int(min(score, 100))
-    }
-    
     private func sendToiPhone() {
-        guard let hr = heartRate, let hrvValue = hrv, let bloodOxygen = bloodOxygen, let respiratoryRate = respiratoryRate, let sleepDuration = sleepDuration else { return }
-        let normalizedHR = min(max((hr - 50) / 100, 0), 1)       // 0..1
-        let normalizedHRV = 1 - min(max((hrvValue - 20) / 100, 0), 1) // invert
-        let score = Int(((normalizedHR * 0.6) + (normalizedHRV * 0.4)) * 100)
-        stressScore = score
+        guard let hr = heartRate, let hrvValue = hrv else { return }
+        stressScore = StressScoreEngine.computeStressScore(
+            hrv: hrvValue,
+            restingHR: hr,
+            respiratoryRate: respiratoryRate,
+            bloodOxygen: bloodOxygen
+        )
         WatchSessionManager.shared.sendHealthData(heartRate: hr,
                                                   hrv: hrvValue,
-                                                  streesScore: stressScore,
                                                   oxygen: bloodOxygen,
-                                                  respiratoryRate: respiratoryRate,
-                                                  sleepDuration: sleepDuration)
+                                                  respiratoryRate: respiratoryRate)
     }
 
     
@@ -258,7 +235,7 @@ final class WatchHealthViewModel: ObservableObject {
                query.updateHandler =  { [weak self] (_, samplesOrNil, _, newAnchor, _) in
                    self?.resRateAnchor = newAnchor
                    if let samples = samplesOrNil as? [HKQuantitySample], let latest = samples.last {
-                       let value = latest.quantity.doubleValue(for: HKUnit.secondUnit(with: .milli))
+                       let value = latest.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
                        DispatchQueue.main.async {
                            self?.respiratoryRate = value
                            self?.sendToiPhone()
@@ -280,9 +257,9 @@ final class WatchHealthViewModel: ObservableObject {
                    }
                }
                query.updateHandler = { [weak self] (_, samplesOrNil, _, newAnchor, _) in
-                   self?.resRateAnchor = newAnchor
+                   self?.oxygenAnchor = newAnchor
                    if let samples = samplesOrNil as? [HKQuantitySample], let latest = samples.last {
-                       let value = latest.quantity.doubleValue(for: HKUnit.secondUnit(with: .milli))
+                       let value = latest.quantity.doubleValue(for: HKUnit.percent()) * 100.0
                        DispatchQueue.main.async {
                            self?.bloodOxygen = value
                            self?.sendToiPhone()
@@ -323,7 +300,8 @@ extension WatchHealthViewModel {
                     unit = HKUnit.count()
                 }
 
-                let value = sample.quantity.doubleValue(for: unit)
+                var value = sample.quantity.doubleValue(for: unit)
+                if identifier == .oxygenSaturation { value *= 100.0 } // fraction -> percent
                 promise(.success(value))
             }
 

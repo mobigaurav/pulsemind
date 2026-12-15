@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write   # Needed for git tagging
 
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-latest
@@ -28,9 +32,6 @@ jobs:
         with:
           xcode-version: '16.4.0'   # closest stable version available on GitHub runners
 
-      - name: List Installed Provisioning Profiles
-        run: ls ~/Library/MobileDevice/Provisioning\ Profiles || true
-
       - name: Cache Swift Packages
         uses: actions/cache@v3
         with:
@@ -42,7 +43,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-spm-
 
-      - name: Build and Distribute with Fastlane
+      - name: Build check (pull requests - no signing, no upload)
+        if: github.event_name == 'pull_request'
+        run: bundle exec fastlane verify
+
+      - name: Build and Distribute with Fastlane (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
@@ -52,7 +58,7 @@ jobs:
         run: bundle exec fastlane beta
 
       - name: Send Email Notification
-        if: success()
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com

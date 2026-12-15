@@ -8,14 +8,15 @@
 import WatchConnectivity
 
 class WatchSessionManager: NSObject, WCSessionDelegate, ObservableObject {
-    //@ObservedObject var viewModel: HealthKitViewModel
     static let shared = WatchSessionManager()
     private override init() { super.init() }
-    var healthDataHandler: ((_ hr: Double, _ hrv: Double, _ streesScore: Int,
-                             _ oxygen: Double, _ respiratoryRate:Double,
-                             _ sleepDuration:TimeInterval) -> Void)?
-    
-    
+
+    /// Always invoked on the main queue. `oxygen` is percent (0-100),
+    /// `respiratoryRate` is breaths/min. Both are optional because the Watch
+    /// only sends the values it actually has.
+    var healthDataHandler: ((_ hr: Double, _ hrv: Double,
+                             _ oxygen: Double?, _ respiratoryRate: Double?) -> Void)?
+
     func activate() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -30,36 +31,51 @@ class WatchSessionManager: NSObject, WCSessionDelegate, ObservableObject {
     }
 
     // MARK: WCSessionDelegate
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) { }
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        // Pick up the last context the Watch sent while the phone app was not running.
+        if activationState == .activated, !session.receivedApplicationContext.isEmpty {
+            handle(payload: session.receivedApplicationContext)
+        }
+    }
 
     func sessionDidBecomeInactive(_ session: WCSession) { }
 
-    func sessionDidDeactivate(_ session: WCSession) { }
+    func sessionDidDeactivate(_ session: WCSession) {
+        // Required after the user switches to a different paired Watch.
+        session.activate()
+    }
 
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
-        if let mood = message["mood"] as? String {
-            print("Received mood from watch: \(mood)")
-            // Save mood locally, e.g., Core Data JournalEntry
-            JournalManager.shared.saveMoodOnlyEntry(mood)
-        }
-        
-        if let hr = message["heartRate"] as? Double,
-                  let hrv = message["hrv"] as? Double,
-                       let hrv = message["hrv"] as? Double,
-                       let streesScore = message["streesScore"] as? Int,
-                       let oxygen = message["oxygen"] as? Double,
-                       let respiratoryRate = message["respiratoryRate"] as? Double,
-                       let sleepDuration = message["sleepDuration"] as? Double{
-            
-                   print("Received HR: \(hr), HRV: \(hrv) from watch")
+        handle(payload: message)
+    }
 
-                   // Forward to view model if registered
-                   self.healthDataHandler?(hr, hrv, streesScore, oxygen, respiratoryRate, sleepDuration)
-               }
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String : Any]) {
+        handle(payload: applicationContext)
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any] = [:]) {
+        handle(payload: userInfo)
+    }
+
+    // MARK: Payload handling
+    private func handle(payload: [String: Any]) {
+        // WatchConnectivity delivers on a background queue. Core Data's
+        // viewContext and our @Published state must only be touched on main.
+        DispatchQueue.main.async { [weak self] in
+            if let mood = payload["mood"] as? String {
+                JournalManager.shared.saveMoodOnlyEntry(mood)
+            }
+
+            if let hr = payload["heartRate"] as? Double,
+               let hrv = payload["hrv"] as? Double {
+                let oxygen = payload["oxygen"] as? Double
+                let respiratoryRate = payload["respiratoryRate"] as? Double
+                self?.healthDataHandler?(hr, hrv, oxygen, respiratoryRate)
+            }
+        }
     }
 }
 
 extension Notification.Name {
     static let watchDataUpdated = Notification.Name("watchDataUpdated")
 }
-

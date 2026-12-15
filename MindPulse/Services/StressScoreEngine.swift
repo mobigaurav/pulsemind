@@ -37,10 +37,14 @@ struct StressScoreEngine {
         weightedScore += 0.4 * normalizedHR
         weightSum += 0.4
 
-        // Sleep (weight 20%, only if recent and available)
-        if let sleep = sleepHours,
-           let date = sleepDate,
-           Calendar.current.isDateInToday(date) || Calendar.current.isDateInYesterday(date) {
+        // Sleep (weight 20%). `sleepHours` is last night's total. If a `sleepDate`
+        // is supplied it must be today or yesterday; if it is omitted the caller
+        // vouches that the value is recent.
+        let sleepIsRecent: Bool = {
+            guard let date = sleepDate else { return true }
+            return Calendar.current.isDateInToday(date) || Calendar.current.isDateInYesterday(date)
+        }()
+        if let sleep = sleepHours, sleep > 0, sleepIsRecent {
 
             let normalizedSleep = 1.0 - min(max(sleep / 8.0, 0.0), 1.0)
             weightedScore += 0.2 * normalizedSleep
@@ -57,8 +61,13 @@ struct StressScoreEngine {
         }
 
         // Low blood oxygen penalty: + up to 7.5 points
-        if let oxygen = bloodOxygen, oxygen < 95 {
-            score += min((95 - oxygen) * 1.5, 7.5)
+        // `bloodOxygen` is expressed in percent (0-100). Tolerate a 0-1 fraction
+        // defensively so a unit mix-up can never produce a phantom penalty.
+        if let rawOxygen = bloodOxygen {
+            let oxygen = rawOxygen <= 1.0 ? rawOxygen * 100.0 : rawOxygen
+            if oxygen > 0, oxygen < 95 {
+                score += min((95 - oxygen) * 1.5, 7.5)
+            }
         }
 
         // Clamp to 0–100

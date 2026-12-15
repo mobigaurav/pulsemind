@@ -51,6 +51,12 @@ struct JournalingView: View {
                         .padding()
                     }
                     
+                    // Gentle support note for low moods (😔 😡)
+                    if ["😔", "😡"].contains(viewModel.selectedMood) {
+                        CrisisSupportNote()
+                            .transition(.opacity)
+                    }
+
                     // Text Entry
                     ZStack(alignment: .topLeading) {
                         if viewModel.text.isEmpty {
