@@ -56,3 +56,17 @@ amplifytools.xcconfig
 .secret-*
 **.sample
 #amplify-do-not-edit-end
+
+# Expo 3.0
+apps/mobile/node_modules/
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/web-build/
+apps/mobile/credentials/
+apps/mobile/fastlane/*.json
+apps/mobile/fastlane/*.p8
+*.keystore
+!**/debug.keystore
+

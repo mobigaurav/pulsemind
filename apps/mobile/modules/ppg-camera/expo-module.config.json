@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PpgCameraModule"],
+    "podspecPath": "ios/PpgCamera.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.ppgcamera.PpgCameraModule"]
+  }
+}

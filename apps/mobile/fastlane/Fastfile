@@ -1,0 +1,95 @@
+# Mind Pulse+ 3.0 store builds.
+# iOS signing reuses the repo-root match setup (same bundle id as 2.x).
+# Android release signing reads apps/mobile/credentials/keystore.properties.
+# Play upload reads PLAY_JSON_KEY_PATH or apps/mobile/fastlane/play-service-account.json.
+
+require "fileutils"
+
+default_platform(:ios)
+
+MOBILE = File.expand_path("..", __dir__)
+REPO = File.expand_path("../..", MOBILE)
+
+def prebuild!(platform)
+  Dir.chdir(MOBILE) do
+    sh("npx", "expo", "prebuild", "-p", platform, "--non-interactive")
+    # Expo can rewrite the iOS project after the config plugin runs. Re-embed the Watch app.
+    sh("node", "scripts/embed_watch.js", "ios", "../..") if platform == "ios"
+  end
+end
+
+platform :ios do
+  MAIN_APP_ID = "com.playingview.mobigaurav.MindPulse"
+  WATCH_APP_ID = "com.playingview.mobigaurav.MindPulse.watchkitapp"
+
+  desc "Archive PulseMind 3.0 and the Watch app for TestFlight"
+  lane :beta do
+    api_key = {
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
+      key: ENV["APP_STORE_CONNECT_API_KEY"]
+    }
+    prebuild!("ios")
+    build_number = latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: MAIN_APP_ID
+    ) + 1
+
+    setup_ci if ENV["CI"]
+    match(
+      type: "appstore",
+      app_identifier: [MAIN_APP_ID, WATCH_APP_ID],
+      readonly: true,
+      api_key: api_key
+    )
+
+    Dir.chdir(File.join(MOBILE, "ios")) { sh("pod", "install") }
+
+    workspace = Dir[File.join(MOBILE, "ios", "*.xcworkspace")].find { |path| !path.end_with?("Pods.xcodeproj") }
+    UI.user_error!("No iOS workspace after prebuild") unless workspace
+    scheme = File.basename(workspace, ".xcworkspace")
+
+    build_app(
+      workspace: workspace,
+      scheme: scheme,
+      export_method: "app-store",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
+      output_directory: File.join(MOBILE, "build")
+    )
+    upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true)
+  end
+end
+
+platform :android do
+  desc "Build a Play-signed release Android App Bundle"
+  lane :beta do
+    props = File.join(MOBILE, "credentials", "keystore.properties")
+    UI.user_error!("Missing apps/mobile/credentials/keystore.properties") unless File.exist?(props)
+
+    prebuild!("android")
+    Dir.chdir(MOBILE) { sh("node", "scripts/apply_android_signing.js") }
+    gradle(
+      project_dir: File.join(MOBILE, "android"),
+      task: "bundle",
+      build_type: "Release"
+    )
+
+    json_key = ENV["PLAY_JSON_KEY_PATH"].to_s
+    json_key = File.join(MOBILE, "fastlane", "play-service-account.json") if json_key.empty?
+    if File.exist?(json_key)
+      upload_to_play_store(
+        track: "internal",
+        aab: File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab"),
+        json_key: json_key,
+        package_name: "com.playingview.mobigaurav.mindpulse",
+        skip_upload_metadata: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true,
+        skip_upload_changelogs: true,
+        release_status: "completed"
+      )
+    else
+      UI.important("AAB built. Set PLAY_JSON_KEY_PATH to upload it to the Play internal track.")
+    end
+  end
+end
