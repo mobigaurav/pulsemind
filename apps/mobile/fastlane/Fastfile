@@ -94,7 +94,7 @@ def next_version_code(json_key)
   return repo unless json_key
 
   play_codes = %w[internal alpha beta production].flat_map do |track|
-    google_play_track_version_codes(track: track, json_key: json_key)
+    google_play_track_version_codes(track: track, json_key: json_key, package_name: ANDROID_PACKAGE)
   rescue StandardError => e
     UI.important("Play track #{track} version codes unavailable: #{e.message}")
     []
