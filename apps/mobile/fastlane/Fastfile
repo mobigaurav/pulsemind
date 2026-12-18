@@ -58,8 +58,10 @@ def provisioning_profiles
   }
 end
 
+# Run the system CocoaPods, not the bundle's `pod` shim. The shim fails with
+# "cocoapods is not currently included in the bundle" under `bundle exec fastlane`.
 def pod_install!
-  Dir.chdir(IOS_DIR) { sh("pod", "install") }
+  Dir.chdir(IOS_DIR) { Bundler.with_unbundled_env { sh("pod", "install") } }
 end
 
 # Unsigned device archive. Runs on every PR-style check before any signing.

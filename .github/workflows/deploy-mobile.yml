@@ -91,6 +91,9 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true   # root Gemfile provides fastlane
 
+      - name: Install CocoaPods
+        run: gem install cocoapods -v "~> 1.16" --no-document
+
       - name: Install JS deps
         run: npm ci
 
@@ -129,6 +132,9 @@ jobs:
         with:
           ruby-version: "3.3"
           bundler-cache: true
+
+      - name: Install CocoaPods
+        run: gem install cocoapods -v "~> 1.16" --no-document
 
       - name: Install JS deps
         run: npm ci
