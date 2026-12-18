@@ -1,9 +1,8 @@
 name: iOS CI/CD
 
+# TestFlight upload from main is paused. It still builds the old SwiftUI target,
+# not the Expo app. Re-add `push: branches: [main]` once the Expo iOS lane is ready.
 on:
-  push:
-    branches:
-      - main
   pull_request:
 
 permissions:
