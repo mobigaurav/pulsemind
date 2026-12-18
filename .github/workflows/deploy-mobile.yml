@@ -5,7 +5,6 @@
 #   Android: android-build (signed AAB artifact) → android-deploy (AAB → Play internal)
 #
 # Triggers:
-#   - pull_request touching apps/mobile: builds only, nothing is uploaded
 #   - push to `main` when apps/mobile changes (not markdown-only): build and deploy
 #   - workflow_dispatch: both | ios | android (build and deploy)
 #
@@ -18,10 +17,6 @@ name: Deploy Mind Pulse+
 on:
   push:
     branches: [main]
-    paths:
-      - "apps/mobile/**"
-      - "!apps/mobile/**/*.md"
-  pull_request:
     paths:
       - "apps/mobile/**"
       - "!apps/mobile/**/*.md"
@@ -105,7 +100,6 @@ jobs:
   ios-deploy:
     name: TestFlight
     needs: ios-build
-    if: ${{ github.event_name != 'pull_request' }}
     runs-on: macos-15
     timeout-minutes: 120
     defaults:
@@ -250,7 +244,6 @@ jobs:
   android-deploy:
     name: Play internal
     needs: android-build
-    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
