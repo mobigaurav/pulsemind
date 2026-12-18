@@ -15,7 +15,7 @@ struct WatchDashboardView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(header: Text("PulseMind").font(.headline)) {
+                Section(header: Text("Mind Pulse+").font(.headline)) {
                     dashboardCard(title: "Heart Rate", value: viewModel.heartRate, unit: "BPM")
                     dashboardCard(title: "HRV", value: viewModel.hrv, unit: "ms")
                     dashboardCard(title: "Blood Oxygen", value: viewModel.bloodOxygen, unit: "%")

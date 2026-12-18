@@ -1,0 +1,7 @@
+{
+  "name": "watch-bridge",
+  "version": "1.0.0",
+  "description": "Receives heart rate and HRV readings from the PulseMind Apple Watch app.",
+  "main": "index.ts",
+  "license": "MIT"
+}

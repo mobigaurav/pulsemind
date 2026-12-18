@@ -46,9 +46,12 @@ class HealthKitViewModel: ObservableObject {
     
     private let context = CoreDataManager.shared.container.viewContext
     
+    private var observersStarted = false
+
     func checkAuthorizationNeeded() {
         if isAuthorized {
             loadData()
+            setupObservers()
         } else {
             if !hasRequestedHealthKit {
                 print(">>> Requesting HealthKit authorization")
@@ -58,6 +61,10 @@ class HealthKitViewModel: ObservableObject {
       }
     
     func setupObservers() {
+        // Observer queries live for the lifetime of the process; start them once.
+        guard !observersStarted else { return }
+        observersStarted = true
+
         // Steps
         if let stepsType = HKObjectType.quantityType(forIdentifier: .stepCount) {
             HealthKitManager.shared.observeSample(type: stepsType) {
@@ -145,15 +152,12 @@ class HealthKitViewModel: ObservableObject {
 
         let today = Calendar.current.startOfDay(for: Date())
 
-        // Check if already exists
+        // One record per day. Update it as better data arrives instead of
+        // freezing the first (often partial) reading of the day.
         let request: NSFetchRequest<StressRecord> = StressRecord.fetchRequest()
         request.predicate = NSPredicate(format: "date == %@", today as NSDate)
 
-        if let existing = try? context.fetch(request), existing.isEmpty == false {
-            return // already saved today
-        }
-
-        let record = StressRecord(context: context)
+        let record = (try? context.fetch(request))?.first ?? StressRecord(context: context)
         record.date = today
         record.score = Int32(stressScore)
         CoreDataManager.shared.saveContext()
@@ -190,6 +194,7 @@ class HealthKitViewModel: ObservableObject {
             hrv: self.hrv,
             restingHR: self.heartRate,
             sleepHours: self.sleepHours,
+            sleepDate: self.sleepHours != nil ? Date() : nil,
             respiratoryRate: self.respiratoryRate,
             bloodOxygen: self.bloodOxygen
         )
@@ -201,7 +206,8 @@ class HealthKitViewModel: ObservableObject {
         guard let type = HKQuantityType.quantityType(forIdentifier: .oxygenSaturation) else { return }
         HealthKitManager.shared.fetchLatestSample(of: type) { (sample: HKQuantitySample?) in
             DispatchQueue.main.async {
-                self.bloodOxygen = sample?.quantity.doubleValue(for: .percent())
+                // HealthKit returns a 0-1 fraction; the app stores percent (0-100).
+                self.bloodOxygen = sample.map { $0.quantity.doubleValue(for: .percent()) * 100.0 }
             }
         }
     }
@@ -220,6 +226,12 @@ class HealthKitViewModel: ObservableObject {
         let request: NSFetchRequest<StressRecord> = StressRecord.fetchRequest()
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
 
+        // The Trends chart is "Last 7 Days".
+        let calendar = Calendar.current
+        if let since = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: Date())) {
+            request.predicate = NSPredicate(format: "date >= %@", since as NSDate)
+        }
+
         if let records = try? context.fetch(request) {
             stressHistory = records.map {
                 DailyStress(date: $0.date, score: Int($0.score))
@@ -228,14 +240,15 @@ class HealthKitViewModel: ObservableObject {
     }
 
     func startWatchConnectivityBridge() {
-        WatchSessionManager.shared.healthDataHandler = { [weak self] hr, hrv, streesScore, oxygen, respiratoryRate, sleepDuration in
+        // Called on the main queue. Sleep always comes from the iPhone's own
+        // HealthKit store (the Watch syncs sleep to it), never from the Watch
+        // payload. The score is computed here so there is only one formula.
+        WatchSessionManager.shared.healthDataHandler = { [weak self] hr, hrv, oxygen, respiratoryRate in
             guard let self = self else { return }
             self.heartRate = hr
             self.hrv = hrv
-            self.stressScore = streesScore
-            self.bloodOxygen = oxygen
-            self.respiratoryRate = respiratoryRate
-            self.sleepHours = sleepDuration
+            if let oxygen = oxygen { self.bloodOxygen = oxygen }
+            if let respiratoryRate = respiratoryRate { self.respiratoryRate = respiratoryRate }
             self.calculateStressScore()
         }
     }
@@ -259,14 +272,8 @@ class HealthKitViewModel: ObservableObject {
     }
 
     private func fetchSleep() {
-        guard let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return }
-        HealthKitManager.shared.fetchLatestSample(of: type) { (sample: HKCategorySample?) in
-            if let sample = sample {
-                let duration = sample.endDate.timeIntervalSince(sample.startDate) / 3600
-                DispatchQueue.main.async {
-                    self.sleepHours = duration
-                }
-            }
+        HealthKitManager.shared.fetchLastNightSleepHours { hours in
+            self.sleepHours = hours
         }
     }
 }

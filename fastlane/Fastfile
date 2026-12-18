@@ -20,6 +20,43 @@ platform :ios do
     }
   end
 
+  # The Xcode project does not use Apple Generic versioning, so agvtool
+  # (increment_build_number) cannot change CURRENT_PROJECT_VERSION. Instead we
+  # ask TestFlight for the latest build and pass the next one to xcodebuild, so
+  # every upload is unique without committing anything back to git.
+  def next_build_number
+    latest_testflight_build_number(
+      api_key: appstore_api_key,
+      app_identifier: MAIN_APP_ID
+    ) + 1
+  end
+
+  def archive_app(build_number)
+    build_app(
+      scheme: "MindPulse",
+      export_method: "app-store",
+      clean: true,
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
+      export_options: {
+        provisioningProfiles: provisioning_profiles
+      }
+    )
+  end
+
+  desc "Compile the app and Watch app without signing (used on pull requests)"
+  lane :verify do
+    build_app(
+      scheme: "MindPulse",
+      skip_archive: true,
+      skip_codesigning: true,
+      clean: true,
+      destination: "generic/platform=iOS Simulator",
+      # Amplify pulls in smithy-swift build plugins. Xcode asks to trust them on a
+      # Mac, but CI has no prompt, so the build fails with exit 65 unless skipped.
+      xcargs: "-skipPackagePluginValidation -skipMacroValidation"
+    )
+  end
+
   desc "Build and archive the app"
   lane :build do
     match(
@@ -28,16 +65,7 @@ platform :ios do
       api_key: appstore_api_key
     )
 
-    increment_build_number(xcodeproj: "MindPulse.xcodeproj")
-
-    build_app(
-      scheme: "MindPulse",
-      export_method: "app-store",
-      clean: true,
-      export_options: {
-        provisioningProfiles: provisioning_profiles
-      }
-    )
+    archive_app(next_build_number)
   end
 
   desc "Distribute to TestFlight"
@@ -48,48 +76,30 @@ platform :ios do
       api_key: appstore_api_key
     )
 
-    increment_build_number(xcodeproj: "MindPulse.xcodeproj")
-
-    build_app(
-      scheme: "MindPulse",
-      export_method: "app-store",
-      clean: true,
-      export_options: {
-        provisioningProfiles: provisioning_profiles
-      }
-    )
+    build_number = next_build_number
+    archive_app(build_number)
 
     upload_to_testflight(
       api_key: appstore_api_key,
       skip_waiting_for_build_processing: true,
       notify_external_testers: false,
-      changelog: "Automated CI/CD build 🚀"
+      changelog: "Automated CI/CD build"
     )
 
-    create_git_tag
+    create_git_tag(build: build_number)
     push_git_tags
   end
 
   desc "Deploy to the App Store"
   lane :release do
-    capture_screenshots # optional
-
     match(
       type: "appstore",
       app_identifier: [MAIN_APP_ID, WATCH_APP_ID],
       api_key: appstore_api_key
     )
 
-    increment_build_number(xcodeproj: "MindPulse.xcodeproj")
-
-    build_app(
-      scheme: "MindPulse",
-      export_method: "app-store",
-      clean: true,
-      export_options: {
-        provisioningProfiles: provisioning_profiles
-      }
-    )
+    build_number = next_build_number
+    archive_app(build_number)
 
     upload_to_app_store(
       api_key: appstore_api_key,
@@ -98,16 +108,15 @@ platform :ios do
       submit_for_review: false
     )
 
-    create_git_tag
+    create_git_tag(build: build_number)
     push_git_tags
   end
 end
 
 # Helper lane for git tagging
-lane :create_git_tag do
-  version = get_version_number(xcodeproj: "MindPulse.xcodeproj")
-  build = get_build_number(xcodeproj: "MindPulse.xcodeproj")
-  tag = "v#{version}.#{build}"
+lane :create_git_tag do |options|
+  version = get_version_number(xcodeproj: "MindPulse.xcodeproj", target: "MindPulse")
+  tag = "v#{version}.#{options[:build]}"
 
   sh("git tag #{tag}")
 end

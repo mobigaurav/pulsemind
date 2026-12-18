@@ -14,9 +14,10 @@ struct OnboardingPageView: View {
         VStack(spacing: 32) {
             Spacer()
 
-            Image(page.imageName)
-                .resizable()
-                .scaledToFit()
+            // `imageName` is an SF Symbol name (the old asset names never existed).
+            Image(systemName: page.imageName)
+                .font(.system(size: 120, weight: .light))
+                .foregroundColor(.white)
                 .frame(height: 250)
                 .padding()
 
@@ -38,6 +39,6 @@ struct OnboardingPageView: View {
 }
 
 #Preview {
-    OnboardingPageView(page: .init(title: "Title", subtitle: "Subtitle", imageName: "image"))
+    OnboardingPageView(page: .init(title: "Title", subtitle: "Subtitle", imageName: "heart.fill"))
 }
 

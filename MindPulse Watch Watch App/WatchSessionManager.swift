@@ -9,9 +9,7 @@ import WatchConnectivity
 
 class WatchSessionManager: NSObject, WCSessionDelegate, ObservableObject {
     static let shared = WatchSessionManager()
-    
 
-    
     private override init() {
         super.init()
         activate()
@@ -24,26 +22,32 @@ class WatchSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         session.activate()
     }
 
-    func sendHealthData(heartRate: Double, hrv: Double, streesScore:Int,
-                        oxygen: Double,
-                        respiratoryRate: Double,
-                        sleepDuration: TimeInterval) {
-        
-        let data: [String: Any] = [
+    /// Sends the latest readings to the iPhone. `oxygen` is percent (0-100).
+    /// Only heart rate and HRV are required; the rest are included when known.
+    func sendHealthData(heartRate: Double,
+                        hrv: Double,
+                        oxygen: Double?,
+                        respiratoryRate: Double?) {
+        guard WCSession.default.activationState == .activated else { return }
+
+        var data: [String: Any] = [
             "heartRate": heartRate,
-            "hrv": hrv,
-            "streesScore": streesScore,
-            "oxygen": oxygen,
-            "respiratoryRate": respiratoryRate,
-            "sleepDuration": sleepDuration
+            "hrv": hrv
         ]
+        if let oxygen = oxygen { data["oxygen"] = oxygen }
+        if let respiratoryRate = respiratoryRate { data["respiratoryRate"] = respiratoryRate }
 
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(data, replyHandler: nil, errorHandler: { error in
                 print("Error sending health data: \(error)")
             })
         } else {
-            WCSession.default.transferUserInfo(data)
+            // Latest-value-wins; delivered when the iPhone app next launches.
+            do {
+                try WCSession.default.updateApplicationContext(data)
+            } catch {
+                print("Error updating application context: \(error)")
+            }
         }
     }
 
@@ -51,4 +55,3 @@ class WatchSessionManager: NSObject, WCSessionDelegate, ObservableObject {
         print("Watch session activated: \(activationState.rawValue)")
     }
 }
-
