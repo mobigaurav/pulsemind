@@ -21,7 +21,9 @@
       "icon": "./assets/icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "NSCameraUsageDescription": "Mind Pulse+ uses the camera and flash only while you run a fingertip or face pulse scan. Frames stay on this device. Scans estimate heart rate and are not a medical measurement.",
         "NSHealthShareUsageDescription": "Mind Pulse+ reads heart rate, HRV, sleep, steps and related metrics from Apple Health to estimate your stress against your own baseline. Data stays on this device.",
         "NSHealthUpdateUsageDescription": "Mind Pulse+ does not write to Apple Health.",
@@ -33,7 +35,9 @@
         "NSPrivacyAccessedAPITypes": [
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           }
         ]
       }
@@ -76,7 +80,9 @@
       [
         "expo-build-properties",
         {
-          "ios": { "deploymentTarget": "16.0" },
+          "ios": {
+            "deploymentTarget": "16.0"
+          },
           "android": {
             "minSdkVersion": 26,
             "compileSdkVersion": 36,
@@ -97,7 +103,8 @@
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withPodDeploymentTarget",
       "./plugins/withSceneLifecycle",
-      "./plugins/withWatchApp"
+      "./plugins/withWatchApp",
+      "expo-font"
     ],
     "extra": {
       "supportEmail": "choti2792@gmail.com"
