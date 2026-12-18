@@ -45,7 +45,7 @@ struct DashboardView: View {
                             HStack {
                                 MetricCardView(title: "Sleep Duration", value: viewModel.sleepHours, unit: "hrs", color: .purple)
                                 if let oxygen = viewModel.bloodOxygen {
-                                    MetricCardView(title: "Blood Oxygen", value: oxygen * 100, unit: "%", color: .teal)
+                                    MetricCardView(title: "Blood Oxygen", value: oxygen, unit: "%", color: .teal)
                                 }
                             }
                             
@@ -75,6 +75,8 @@ struct DashboardView: View {
                                            - Sleep Duration
                                            
                                            Higher HRV and longer sleep generally reduce your stress score, while elevated heart rate and respiratory rate can increase it.
+
+                                           \(WellnessCopy.stressScoreNote)
                                            """)
                                         .font(.callout)
                                         .padding()
@@ -94,6 +96,8 @@ struct DashboardView: View {
                         if !journalViewModel.recentMoods.isEmpty {
                             MoodSummaryScrollView(moods: journalViewModel.recentMoods)
                         }
+
+                        WellnessDisclaimerFooter()
                     }
                     .padding()
                 }

@@ -1,0 +1,31 @@
+{
+  "cli": { "version": ">= 13.0.0", "appVersionSource": "local" },
+  "build": {
+    "development": {
+      "distribution": "internal",
+      "ios": { "simulator": true },
+      "android": { "buildType": "apk" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
+    },
+    "production": {
+      "autoIncrement": true,
+      "ios": { "resourceClass": "m-medium" },
+      "android": { "buildType": "app-bundle" }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "C6E94YDVFW",
+        "bundleIdentifier": "com.playingview.mobigaurav.MindPulse"
+      },
+      "android": {
+        "track": "internal",
+        "applicationId": "com.playingview.mobigaurav.mindpulse"
+      }
+    }
+  }
+}

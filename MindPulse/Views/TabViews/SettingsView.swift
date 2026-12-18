@@ -79,6 +79,12 @@ struct SettingsView: View {
                 }
 
                 
+                Section(header: Text("Important Information")) {
+                    NavigationLink("Wellness disclaimer & emergency help") {
+                        WellnessDisclaimerDetailView()
+                    }
+                }
+
                 Section(header: Text("About")) {
                     Text("PulseMind v\(Bundle.main.appVersion) (\(Bundle.main.buildNumber))")
                         .font(.subheadline)

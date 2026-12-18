@@ -1,0 +1,7 @@
+{
+  "name": "ppg-camera",
+  "version": "1.0.0",
+  "description": "Camera preview that streams mean RGB samples for pulse (PPG / rPPG) measurement.",
+  "main": "index.ts",
+  "license": "MIT"
+}
