@@ -43,7 +43,7 @@
       }
     },
     "android": {
-      "package": "com.playingview.mobigaurav.mindpulse",
+      "package": "com.playingview.mobigaurav.MindPulse",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
