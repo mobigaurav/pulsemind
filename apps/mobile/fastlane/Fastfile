@@ -60,26 +60,59 @@ platform :ios do
   end
 end
 
+ANDROID_GRADLE = File.join(MOBILE, "android", "app", "build.gradle")
+ANDROID_AAB = File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab")
+
+def play_json_key
+  path = ENV["PLAY_JSON_KEY_PATH"].to_s
+  path = File.join(MOBILE, "fastlane", "play-service-account.json") if path.empty?
+  File.exist?(path) ? path : nil
+end
+
+def android_version_code
+  File.read(ANDROID_GRADLE)[/versionCode\s+(\d+)/, 1].to_i
+end
+
+# Play rejects a versionCode it has already seen, so take the highest code on any
+# track (or the repo value) and add one. Without Play access, keep the repo value.
+def next_version_code(json_key)
+  repo = android_version_code
+  return repo unless json_key
+
+  play_codes = %w[internal alpha beta production].flat_map do |track|
+    google_play_track_version_codes(track: track, json_key: json_key)
+  rescue StandardError => e
+    UI.important("Play track #{track} version codes unavailable: #{e.message}")
+    []
+  end
+  [repo, (play_codes.max || 0) + 1].max
+end
+
 platform :android do
-  desc "Build a Play-signed release Android App Bundle"
+  desc "Build a Play-signed release Android App Bundle and upload to the Play internal track"
   lane :beta do
     props = File.join(MOBILE, "credentials", "keystore.properties")
     UI.user_error!("Missing apps/mobile/credentials/keystore.properties") unless File.exist?(props)
 
     prebuild!("android")
     Dir.chdir(MOBILE) { sh("node", "scripts/apply_android_signing.js") }
+
+    json_key = play_json_key
+    code = next_version_code(json_key)
+    File.write(ANDROID_GRADLE, File.read(ANDROID_GRADLE).sub(/versionCode\s+\d+/, "versionCode #{code}"))
+    UI.success("Android versionCode #{code}")
+
     gradle(
       project_dir: File.join(MOBILE, "android"),
       task: "bundle",
       build_type: "Release"
     )
+    UI.user_error!("AAB not found at #{ANDROID_AAB}") unless File.exist?(ANDROID_AAB)
 
-    json_key = ENV["PLAY_JSON_KEY_PATH"].to_s
-    json_key = File.join(MOBILE, "fastlane", "play-service-account.json") if json_key.empty?
-    if File.exist?(json_key)
+    if json_key
       upload_to_play_store(
         track: "internal",
-        aab: File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab"),
+        aab: ANDROID_AAB,
         json_key: json_key,
         package_name: "com.playingview.mobigaurav.mindpulse",
         skip_upload_metadata: true,

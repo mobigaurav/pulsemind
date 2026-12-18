@@ -1,0 +1,119 @@
+# Mind Pulse+ (Expo) → Google Play internal track.
+#
+# Triggers:
+#   - push to `main` when apps/mobile changes (not markdown-only)
+#   - workflow_dispatch (any branch)
+#
+# Required repo secrets:
+#   PLAY_JSON_BASE64              Play service account JSON, base64
+#   ANDROID_KEYSTORE_BASE64       vedic-ai-upload-key.keystore, base64
+#   ANDROID_KEYSTORE_PROPERTIES   keystore.properties text (storeFile, storePassword, keyAlias, keyPassword)
+#
+# The service account must be invited on app com.playingview.mobigaurav.mindpulse
+# with "Release apps to testing tracks" in Play Console.
+
+name: Deploy Android (Mind Pulse+)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "!apps/mobile/**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  play-internal:
+    name: Play internal
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require Play secrets
+        env:
+          PLAY_JSON_BASE64: ${{ secrets.PLAY_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          missing=0
+          [ -n "$PLAY_JSON_BASE64" ] || { echo "::error::Missing secret PLAY_JSON_BASE64"; missing=1; }
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "::error::Missing secret ANDROID_KEYSTORE_BASE64"; missing=1; }
+          [ -n "$ANDROID_KEYSTORE_PROPERTIES" ] || { echo "::error::Missing secret ANDROID_KEYSTORE_PROPERTIES"; missing=1; }
+          exit $missing
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The default package list still asks for the removed legacy `tools` package.
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        working-directory: ${{ github.workspace }}
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.1.12297006"
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true   # root Gemfile provides fastlane
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json') }}
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Write Android signing files
+        env:
+          PLAY_JSON_BASE64: ${{ secrets.PLAY_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          mkdir -p credentials fastlane
+          echo "$PLAY_JSON_BASE64" | base64 -d > fastlane/play-service-account.json
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > credentials/vedic-ai-upload-key.keystore
+          printf '%s\n' "$ANDROID_KEYSTORE_PROPERTIES" > credentials/keystore.properties
+          chmod 600 fastlane/play-service-account.json \
+            credentials/vedic-ai-upload-key.keystore \
+            credentials/keystore.properties
+
+      - name: Fastlane Play internal
+        env:
+          PLAY_JSON_KEY_PATH: ${{ github.workspace }}/apps/mobile/fastlane/play-service-account.json
+        run: |
+          export NODE_BINARY="$(node -p 'process.execPath')"
+          bundle exec fastlane android beta
