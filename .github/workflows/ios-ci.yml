@@ -44,6 +44,9 @@ jobs:
 
       - name: Build check (pull requests - no signing, no upload)
         if: github.event_name == 'pull_request'
+        env:
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "6"
         run: bundle exec fastlane verify
 
       - name: Build and Distribute with Fastlane (main only)

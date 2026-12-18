@@ -50,7 +50,10 @@ platform :ios do
       skip_archive: true,
       skip_codesigning: true,
       clean: true,
-      destination: "generic/platform=iOS Simulator"
+      destination: "generic/platform=iOS Simulator",
+      # Amplify pulls in smithy-swift build plugins. Xcode asks to trust them on a
+      # Mac, but CI has no prompt, so the build fails with exit 65 unless skipped.
+      xcargs: "-skipPackagePluginValidation -skipMacroValidation"
     )
   end
 
