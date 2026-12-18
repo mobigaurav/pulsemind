@@ -25,7 +25,7 @@ npm run typecheck
 
 - Display name: Mind Pulse+
 - iOS bundle: `com.playingview.mobigaurav.MindPulse` (same listing as 2.x)
-- Android package: `com.playingview.mobigaurav.mindpulse` (Play requires a lowercase application id)
+- Android package: `com.playingview.mobigaurav.MindPulse`
 - Version 3.0.0, iOS build 4
 
 Store lanes live in `fastlane/Fastfile`. iOS upload needs the existing App Store Connect API key. Android release builds use the same Play upload key already used by Arogya AI and Vedic AI. The keystore and `keystore.properties` stay in `apps/mobile/credentials/`, which is gitignored.

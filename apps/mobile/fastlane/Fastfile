@@ -13,17 +13,18 @@ TEAM_ID = "C6E94YDVFW"
 MAIN_APP_ID = "com.playingview.mobigaurav.MindPulse"
 WATCH_APP_ID = "com.playingview.mobigaurav.MindPulse.watchkitapp"
 IOS_DIR = File.join(MOBILE, "ios")
-# Xcode target, scheme and product names stay PulseMind even though the display name is Mind Pulse+.
-IOS_PHONE_TARGET = "PulseMind"
 IOS_WATCH_TARGET = "PulseMindWatch"
-IOS_WORKSPACE = File.join(IOS_DIR, "#{IOS_PHONE_TARGET}.xcworkspace")
-IOS_PROJECT = File.join(IOS_DIR, "#{IOS_PHONE_TARGET}.xcodeproj")
-IOS_ARCHIVE = File.join(MOBILE, "build", "#{IOS_PHONE_TARGET}.xcarchive")
 IOS_XCARGS_CHECKS = "-skipPackagePluginValidation -skipMacroValidation"
 
 ANDROID_GRADLE = File.join(MOBILE, "android", "app", "build.gradle")
 ANDROID_AAB = File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab")
-ANDROID_PACKAGE = "com.playingview.mobigaurav.mindpulse"
+ANDROID_PACKAGE = "com.playingview.mobigaurav.MindPulse"
+
+def ios_phone_target
+  proj = Dir[File.join(IOS_DIR, "*.xcodeproj")].reject { |p| p.end_with?("Pods.xcodeproj") }.first
+  UI.user_error!("No .xcodeproj found in #{IOS_DIR}") unless proj
+  File.basename(proj, ".xcodeproj")
+end
 
 def prebuild!(platform)
   Dir.chdir(MOBILE) do
@@ -36,7 +37,8 @@ end
 # expo-notifications always adds aps-environment. Mind Pulse+ uses local reminders only,
 # and the 2.x App ID profile has no push entitlement, so signing fails unless we remove it.
 def strip_push_entitlement!
-  entitlements = File.join(IOS_DIR, IOS_PHONE_TARGET, "#{IOS_PHONE_TARGET}.entitlements")
+  target = ios_phone_target
+  entitlements = File.join(IOS_DIR, target, "#{target}.entitlements")
   return unless File.exist?(entitlements)
 
   sh("/usr/libexec/PlistBuddy", "-c", "Delete :aps-environment", entitlements) rescue nil
@@ -66,11 +68,14 @@ end
 
 # Unsigned device archive. Runs on every PR-style check before any signing.
 def unsigned_archive!
+  target = ios_phone_target
+  workspace = File.join(IOS_DIR, "#{target}.xcworkspace")
+  archive = File.join(MOBILE, "build", "#{target}.xcarchive")
   Dir.chdir(IOS_DIR) do
     sh(
-      "xcodebuild", "-workspace", IOS_WORKSPACE, "-scheme", IOS_PHONE_TARGET,
+      "xcodebuild", "-workspace", workspace, "-scheme", target,
       "-configuration", "Release", "-destination", "generic/platform=iOS",
-      "-archivePath", IOS_ARCHIVE, "archive",
+      "-archivePath", archive, "archive",
       "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
       "-skipPackagePluginValidation", "-skipMacroValidation"
     )
@@ -129,18 +134,22 @@ platform :ios do
 
     pod_install!
 
+    target = ios_phone_target
+    project = File.join(IOS_DIR, "#{target}.xcodeproj")
+    workspace = File.join(IOS_DIR, "#{target}.xcworkspace")
+
     update_code_signing_settings(
       use_automatic_signing: false,
-      path: IOS_PROJECT,
+      path: project,
       team_id: TEAM_ID,
       code_sign_identity: "Apple Distribution",
       profile_name: "match AppStore #{MAIN_APP_ID}",
       bundle_identifier: MAIN_APP_ID,
-      targets: [IOS_PHONE_TARGET]
+      targets: [target]
     )
     update_code_signing_settings(
       use_automatic_signing: false,
-      path: IOS_PROJECT,
+      path: project,
       team_id: TEAM_ID,
       code_sign_identity: "Apple Distribution",
       profile_name: "match AppStore #{WATCH_APP_ID}",
@@ -149,8 +158,8 @@ platform :ios do
     )
 
     build_app(
-      workspace: IOS_WORKSPACE,
-      scheme: IOS_PHONE_TARGET,
+      workspace: workspace,
+      scheme: target,
       configuration: "Release",
       export_method: "app-store",
       clean: true,
