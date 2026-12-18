@@ -1,0 +1,280 @@
+# Mind Pulse+ (Expo) → TestFlight and Google Play internal.
+#
+# Each platform runs build first, then deploy:
+#   iOS:     ios-build (unsigned device archive) → ios-deploy (signed IPA → TestFlight)
+#   Android: android-build (signed AAB artifact) → android-deploy (AAB → Play internal)
+#
+# Triggers:
+#   - pull_request touching apps/mobile: builds only, nothing is uploaded
+#   - push to `main` when apps/mobile changes (not markdown-only): build and deploy
+#   - workflow_dispatch: both | ios | android (build and deploy)
+#
+# Required repo secrets:
+#   iOS:     APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID / _KEY, MATCH_PASSWORD, CERTS_REPO_PAT
+#   Android: PLAY_JSON_BASE64, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PROPERTIES
+
+name: Deploy Mind Pulse+
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "!apps/mobile/**/*.md"
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "!apps/mobile/**/*.md"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "both | ios | android"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - ios
+          - android
+
+concurrency:
+  group: deploy-mobile
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios-build:
+    name: iOS build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'both' || inputs.platform == 'ios' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require App Store secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          CERTS_REPO_PAT: ${{ secrets.CERTS_REPO_PAT }}
+        run: |
+          missing=0
+          [ -n "$ASC_KEY_ID" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_KEY_ID"; missing=1; }
+          [ -n "$ASC_ISSUER_ID" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_ISSUER_ID"; missing=1; }
+          [ -n "$ASC_KEY" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_KEY"; missing=1; }
+          [ -n "$MATCH_PASSWORD" ] || { echo "::error::Missing secret MATCH_PASSWORD"; missing=1; }
+          [ -n "$CERTS_REPO_PAT" ] || { echo "::error::Missing secret CERTS_REPO_PAT"; missing=1; }
+          exit $missing
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true   # root Gemfile provides fastlane
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Unsigned device archive
+        run: |
+          export NODE_BINARY="$(node -p 'process.execPath')"
+          bundle exec fastlane ios check
+
+  ios-deploy:
+    name: TestFlight
+    needs: ios-build
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Signed archive and TestFlight upload
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          CERTS_REPO_PAT: ${{ secrets.CERTS_REPO_PAT }}
+        run: |
+          export NODE_BINARY="$(node -p 'process.execPath')"
+          bundle exec fastlane ios beta
+
+  android-build:
+    name: Android build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'both' || inputs.platform == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require Play secrets
+        env:
+          PLAY_JSON_BASE64: ${{ secrets.PLAY_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          missing=0
+          [ -n "$PLAY_JSON_BASE64" ] || { echo "::error::Missing secret PLAY_JSON_BASE64"; missing=1; }
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "::error::Missing secret ANDROID_KEYSTORE_BASE64"; missing=1; }
+          [ -n "$ANDROID_KEYSTORE_PROPERTIES" ] || { echo "::error::Missing secret ANDROID_KEYSTORE_PROPERTIES"; missing=1; }
+          exit $missing
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The default package list still asks for the removed legacy `tools` package.
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        working-directory: ${{ github.workspace }}
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.1.12297006"
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json') }}
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Write Android signing files
+        env:
+          PLAY_JSON_BASE64: ${{ secrets.PLAY_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          mkdir -p credentials fastlane
+          echo "$PLAY_JSON_BASE64" | base64 -d > fastlane/play-service-account.json
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > credentials/vedic-ai-upload-key.keystore
+          printf '%s\n' "$ANDROID_KEYSTORE_PROPERTIES" > credentials/keystore.properties
+          chmod 600 fastlane/play-service-account.json \
+            credentials/vedic-ai-upload-key.keystore \
+            credentials/keystore.properties
+
+      - name: Build signed AAB
+        env:
+          PLAY_JSON_KEY_PATH: ${{ github.workspace }}/apps/mobile/fastlane/play-service-account.json
+        run: |
+          export NODE_BINARY="$(node -p 'process.execPath')"
+          bundle exec fastlane android make_aab
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-aab
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
+          if-no-files-found: error
+
+  android-deploy:
+    name: Play internal
+    needs: android-build
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Download AAB artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: play-aab
+          path: apps/mobile/android/app/build/outputs/bundle/release
+
+      - name: Write Play service account
+        env:
+          PLAY_JSON_BASE64: ${{ secrets.PLAY_JSON_BASE64 }}
+        run: |
+          mkdir -p fastlane
+          echo "$PLAY_JSON_BASE64" | base64 -d > fastlane/play-service-account.json
+          chmod 600 fastlane/play-service-account.json
+
+      - name: Upload to Play internal
+        env:
+          PLAY_JSON_KEY_PATH: ${{ github.workspace }}/apps/mobile/fastlane/play-service-account.json
+        run: bundle exec fastlane android deploy_internal

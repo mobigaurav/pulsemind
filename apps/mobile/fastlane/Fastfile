@@ -1,5 +1,6 @@
-# Mind Pulse+ 3.0 store builds.
-# iOS signing reuses the repo-root match setup (same bundle id as 2.x).
+# Mind Pulse+ 3.0 store lanes. Run from apps/mobile: `bundle exec fastlane ios beta`.
+#
+# iOS signing reuses the repo-root match certificates (same bundle ids as 2.x).
 # Android release signing reads apps/mobile/credentials/keystore.properties.
 # Play upload reads PLAY_JSON_KEY_PATH or apps/mobile/fastlane/play-service-account.json.
 
@@ -8,7 +9,21 @@ require "fileutils"
 default_platform(:ios)
 
 MOBILE = File.expand_path("..", __dir__)
-REPO = File.expand_path("../..", MOBILE)
+TEAM_ID = "C6E94YDVFW"
+MAIN_APP_ID = "com.playingview.mobigaurav.MindPulse"
+WATCH_APP_ID = "com.playingview.mobigaurav.MindPulse.watchkitapp"
+IOS_DIR = File.join(MOBILE, "ios")
+# Xcode target, scheme and product names stay PulseMind even though the display name is Mind Pulse+.
+IOS_PHONE_TARGET = "PulseMind"
+IOS_WATCH_TARGET = "PulseMindWatch"
+IOS_WORKSPACE = File.join(IOS_DIR, "#{IOS_PHONE_TARGET}.xcworkspace")
+IOS_PROJECT = File.join(IOS_DIR, "#{IOS_PHONE_TARGET}.xcodeproj")
+IOS_ARCHIVE = File.join(MOBILE, "build", "#{IOS_PHONE_TARGET}.xcarchive")
+IOS_XCARGS_CHECKS = "-skipPackagePluginValidation -skipMacroValidation"
+
+ANDROID_GRADLE = File.join(MOBILE, "android", "app", "build.gradle")
+ANDROID_AAB = File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab")
+ANDROID_PACKAGE = "com.playingview.mobigaurav.mindpulse"
 
 def prebuild!(platform)
   Dir.chdir(MOBILE) do
@@ -18,59 +33,56 @@ def prebuild!(platform)
   end
 end
 
-platform :ios do
-  MAIN_APP_ID = "com.playingview.mobigaurav.MindPulse"
-  WATCH_APP_ID = "com.playingview.mobigaurav.MindPulse.watchkitapp"
+# expo-notifications always adds aps-environment. Mind Pulse+ uses local reminders only,
+# and the 2.x App ID profile has no push entitlement, so signing fails unless we remove it.
+def strip_push_entitlement!
+  entitlements = File.join(IOS_DIR, IOS_PHONE_TARGET, "#{IOS_PHONE_TARGET}.entitlements")
+  return unless File.exist?(entitlements)
 
-  desc "Archive PulseMind 3.0 and the Watch app for TestFlight"
-  lane :beta do
-    api_key = {
-      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
-      issuer_id: ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
-      key: ENV["APP_STORE_CONNECT_API_KEY"]
-    }
-    prebuild!("ios")
-    build_number = latest_testflight_build_number(
-      api_key: api_key,
-      app_identifier: MAIN_APP_ID
-    ) + 1
+  sh("/usr/libexec/PlistBuddy", "-c", "Delete :aps-environment", entitlements) rescue nil
+end
 
-    setup_ci if ENV["CI"]
-    match(
-      type: "appstore",
-      app_identifier: [MAIN_APP_ID, WATCH_APP_ID],
-      readonly: true,
-      api_key: api_key
+def appstore_api_key
+  {
+    key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+    issuer_id: ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
+    key: ENV["APP_STORE_CONNECT_API_KEY"],
+    in_house: false
+  }
+end
+
+def provisioning_profiles
+  {
+    MAIN_APP_ID => "match AppStore #{MAIN_APP_ID}",
+    WATCH_APP_ID => "match AppStore #{WATCH_APP_ID}"
+  }
+end
+
+def pod_install!
+  Dir.chdir(IOS_DIR) { sh("pod", "install") }
+end
+
+# Unsigned device archive. Runs on every PR-style check before any signing.
+def unsigned_archive!
+  Dir.chdir(IOS_DIR) do
+    sh(
+      "xcodebuild", "-workspace", IOS_WORKSPACE, "-scheme", IOS_PHONE_TARGET,
+      "-configuration", "Release", "-destination", "generic/platform=iOS",
+      "-archivePath", IOS_ARCHIVE, "archive",
+      "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
+      "-skipPackagePluginValidation", "-skipMacroValidation"
     )
-
-    Dir.chdir(File.join(MOBILE, "ios")) { sh("pod", "install") }
-
-    workspace = Dir[File.join(MOBILE, "ios", "*.xcworkspace")].find { |path| !path.end_with?("Pods.xcodeproj") }
-    UI.user_error!("No iOS workspace after prebuild") unless workspace
-    scheme = File.basename(workspace, ".xcworkspace")
-
-    build_app(
-      workspace: workspace,
-      scheme: scheme,
-      export_method: "app-store",
-      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
-      output_directory: File.join(MOBILE, "build")
-    )
-    upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true)
   end
 end
 
-ANDROID_GRADLE = File.join(MOBILE, "android", "app", "build.gradle")
-ANDROID_AAB = File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab")
+def android_version_code
+  File.read(ANDROID_GRADLE)[/versionCode\s+(\d+)/, 1].to_i
+end
 
 def play_json_key
   path = ENV["PLAY_JSON_KEY_PATH"].to_s
   path = File.join(MOBILE, "fastlane", "play-service-account.json") if path.empty?
   File.exist?(path) ? path : nil
-end
-
-def android_version_code
-  File.read(ANDROID_GRADLE)[/versionCode\s+(\d+)/, 1].to_i
 end
 
 # Play rejects a versionCode it has already seen, so take the highest code on any
@@ -88,17 +100,87 @@ def next_version_code(json_key)
   [repo, (play_codes.max || 0) + 1].max
 end
 
-platform :android do
-  desc "Build a Play-signed release Android App Bundle and upload to the Play internal track"
+platform :ios do
+  desc "Prebuild iOS and make an unsigned device archive (no certificates needed)"
+  lane :check do
+    prebuild!("ios")
+    strip_push_entitlement!
+    pod_install!
+    unsigned_archive!
+  end
+
+  desc "Build the signed Mind Pulse+ IPA and upload it to TestFlight"
   lane :beta do
+    api_key = appstore_api_key
+    prebuild!("ios")
+    strip_push_entitlement!
+
+    setup_ci if ENV["CI"]
+    match(
+      type: "appstore",
+      app_identifier: [MAIN_APP_ID, WATCH_APP_ID],
+      readonly: true,
+      api_key: api_key
+    )
+
+    build_number = latest_testflight_build_number(api_key: api_key, app_identifier: MAIN_APP_ID).to_i + 1
+
+    pod_install!
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: IOS_PROJECT,
+      team_id: TEAM_ID,
+      code_sign_identity: "Apple Distribution",
+      profile_name: "match AppStore #{MAIN_APP_ID}",
+      bundle_identifier: MAIN_APP_ID,
+      targets: [IOS_PHONE_TARGET]
+    )
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: IOS_PROJECT,
+      team_id: TEAM_ID,
+      code_sign_identity: "Apple Distribution",
+      profile_name: "match AppStore #{WATCH_APP_ID}",
+      bundle_identifier: WATCH_APP_ID,
+      targets: [IOS_WATCH_TARGET]
+    )
+
+    build_app(
+      workspace: IOS_WORKSPACE,
+      scheme: IOS_PHONE_TARGET,
+      configuration: "Release",
+      export_method: "app-store",
+      clean: true,
+      output_directory: File.join(MOBILE, "build"),
+      output_name: "MindPulse.ipa",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number} DEVELOPMENT_TEAM=#{TEAM_ID} #{IOS_XCARGS_CHECKS}",
+      export_options: {
+        method: "app-store",
+        signingStyle: "manual",
+        teamID: TEAM_ID,
+        provisioningProfiles: provisioning_profiles
+      }
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+end
+
+platform :android do
+  desc "Build a Play-signed release Android App Bundle (no upload)"
+  lane :make_aab do
     props = File.join(MOBILE, "credentials", "keystore.properties")
     UI.user_error!("Missing apps/mobile/credentials/keystore.properties") unless File.exist?(props)
 
     prebuild!("android")
     Dir.chdir(MOBILE) { sh("node", "scripts/apply_android_signing.js") }
 
-    json_key = play_json_key
-    code = next_version_code(json_key)
+    code = next_version_code(play_json_key)
     File.write(ANDROID_GRADLE, File.read(ANDROID_GRADLE).sub(/versionCode\s+\d+/, "versionCode #{code}"))
     UI.success("Android versionCode #{code}")
 
@@ -108,21 +190,30 @@ platform :android do
       build_type: "Release"
     )
     UI.user_error!("AAB not found at #{ANDROID_AAB}") unless File.exist?(ANDROID_AAB)
+  end
 
-    if json_key
-      upload_to_play_store(
-        track: "internal",
-        aab: ANDROID_AAB,
-        json_key: json_key,
-        package_name: "com.playingview.mobigaurav.mindpulse",
-        skip_upload_metadata: true,
-        skip_upload_images: true,
-        skip_upload_screenshots: true,
-        skip_upload_changelogs: true,
-        release_status: "completed"
-      )
-    else
-      UI.important("AAB built. Set PLAY_JSON_KEY_PATH to upload it to the Play internal track.")
-    end
+  desc "Upload the built AAB to the Play internal track"
+  lane :deploy_internal do
+    json_key = play_json_key
+    UI.user_error!("Missing Play JSON: set PLAY_JSON_KEY_PATH") unless json_key
+    UI.user_error!("Missing AAB at #{ANDROID_AAB}. Run `fastlane android make_aab` first.") unless File.exist?(ANDROID_AAB)
+
+    upload_to_play_store(
+      track: "internal",
+      aab: ANDROID_AAB,
+      json_key: json_key,
+      package_name: ANDROID_PACKAGE,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: true,
+      release_status: "completed"
+    )
+  end
+
+  desc "Build and upload to the Play internal track"
+  lane :beta do
+    make_aab
+    deploy_internal
   end
 end
