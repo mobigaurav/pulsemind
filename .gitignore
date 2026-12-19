@@ -67,6 +67,8 @@ apps/mobile/web-build/
 apps/mobile/credentials/
 apps/mobile/fastlane/*.json
 apps/mobile/fastlane/*.p8
+apps/mobile/fastlane/*.p12
+apps/mobile/*.p12
 *.keystore
 !**/debug.keystore
 
