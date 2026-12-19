@@ -1,4 +1,4 @@
-const { withDangerousMod, withInfoPlist } = require("@expo/config-plugins");
+const { IOSConfig, withDangerousMod, withInfoPlist, withXcodeProject } = require("@expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
@@ -51,6 +51,24 @@ function withSceneLifecycle(config) {
         ],
       },
     };
+    return config;
+  });
+
+  // Writing SceneDelegate.swift is not enough: it must be compiled into the app target,
+  // or iOS cannot load $(PRODUCT_MODULE_NAME).SceneDelegate and the app launches blank.
+  config = withXcodeProject(config, (config) => {
+    const project = config.modResults;
+    const projectName = config.modRequest.projectName;
+    const filepath = `${projectName}/SceneDelegate.swift`;
+    if (!project.hasFile(filepath)) {
+      const target = IOSConfig.XcodeUtils.getApplicationNativeTarget({ project, projectName });
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath,
+        groupName: projectName,
+        project,
+        targetUuid: target.uuid,
+      });
+    }
     return config;
   });
 

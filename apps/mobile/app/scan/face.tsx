@@ -1,5 +1,5 @@
-import { ScanSession } from "@/scan/ScanSession";
+import { MindCheckSession } from "@/scan/MindCheckSession";
 
 export default function FaceScan() {
-  return <ScanSession mode="face" />;
+  return <MindCheckSession />;
 }

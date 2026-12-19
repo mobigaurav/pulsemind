@@ -19,6 +19,9 @@ export const STRESS_SCORE_NOTE =
 export const SCAN_NOTE =
   "Pulse scans estimate heart rate and a rough HRV from the camera. They are not a medical measurement. Do not use them to diagnose or monitor a condition. If you feel unwell, seek professional care.";
 
+export const MIND_CHECK_NOTE =
+  "The face mind check combines a camera pulse estimate, your breathing rhythm and two quick questions about how you feel right now. Stress, anxiety, calm and energy levels are wellness estimates to help you notice patterns. They are not a diagnosis of anxiety or any other condition. If worry or low mood is affecting your daily life, talk to a qualified professional.";
+
 export const CRISIS_COPY =
   "If this is an emergency, go to the nearest emergency room or call your local emergency number. If you are in crisis, contact local crisis or emergency services. Mind Pulse+ cannot help in an emergency.";
 

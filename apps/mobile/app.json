@@ -3,7 +3,7 @@
     "name": "Mind Pulse+",
     "slug": "pulsemind",
     "scheme": "pulsemind",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
@@ -21,11 +21,14 @@
       "icon": "./assets/icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "LSApplicationQueriesSchemes": [
+          "x-apple-health"
+        ],
         "UIBackgroundModes": [
           "audio"
         ],
-        "NSCameraUsageDescription": "Mind Pulse+ uses the camera and flash only while you run a fingertip or face pulse scan. Frames stay on this device. Scans estimate heart rate and are not a medical measurement.",
-        "NSHealthShareUsageDescription": "Mind Pulse+ reads heart rate, HRV, sleep, steps and related metrics from Apple Health to estimate your stress against your own baseline. Data stays on this device.",
+        "NSCameraUsageDescription": "Mind Pulse+ uses the camera only while you run a fingertip pulse scan or a face mind check. Frames stay on this device. Results are wellness estimates, not a medical measurement.",
+        "NSHealthShareUsageDescription": "Mind Pulse+ reads heart, HRV, sleep, activity, workouts, breathing, mindful minutes and vitals from Apple Health (including Apple Watch data) to show your trends and estimate stress against your own baseline. Data stays on this device.",
         "NSHealthUpdateUsageDescription": "Mind Pulse+ does not write to Apple Health.",
         "NSUserNotificationsUsageDescription": "Mind Pulse+ can send a daily reminder if you turn it on."
       },
@@ -59,7 +62,15 @@
         "android.permission.health.READ_RESTING_HEART_RATE",
         "android.permission.health.READ_HEART_RATE_VARIABILITY",
         "android.permission.health.READ_OXYGEN_SATURATION",
-        "android.permission.health.READ_RESPIRATORY_RATE"
+        "android.permission.health.READ_RESPIRATORY_RATE",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_FLOORS_CLIMBED",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_VO2_MAX",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_BODY_TEMPERATURE",
+        "android.permission.health.READ_BLOOD_PRESSURE"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -94,17 +105,19 @@
         "react-native-health",
         {
           "isClinicalDataEnabled": false,
-          "healthSharePermission": "Mind Pulse+ reads heart rate, HRV, sleep and steps from Apple Health to estimate stress against your baseline. Data stays on this device.",
+          "healthSharePermission": "Mind Pulse+ reads heart, HRV, sleep, activity, workouts, breathing, mindful minutes and vitals from Apple Health (including Apple Watch data) to show your trends and estimate stress against your own baseline. Data stays on this device.",
           "healthUpdatePermission": "Mind Pulse+ does not write to Apple Health."
         }
       ],
       "react-native-health-connect",
       "./plugins/withHealthConnectQueries",
+      "./plugins/withHealthConnectDelegate",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withPodDeploymentTarget",
       "./plugins/withSceneLifecycle",
       "./plugins/withWatchApp",
-      "expo-font"
+      "expo-font",
+      "expo-web-browser"
     ],
     "extra": {
       "supportEmail": "choti2792@gmail.com"
