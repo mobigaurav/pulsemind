@@ -1,6 +1,6 @@
 {
   "name": "pulsemind-mobile",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -31,6 +31,7 @@
     "expo-secure-store": "~15.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
+    "expo-web-browser": "~15.0.11",
     "ppg-camera": "file:./modules/ppg-camera",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

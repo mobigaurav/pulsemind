@@ -233,12 +233,14 @@ class PpgCameraView(context: Context, appContext: AppContext) : ExpoView(context
   }
 
   private fun roiRect(width: Int, height: Int): IntArray {
+    // Analysis frames arrive in sensor orientation (rotated vs. portrait), so use a
+    // centred box: it covers nose and cheeks whichever way the frame is rotated.
     return if (roi == "face") {
       intArrayOf(
-        (width * 0.30).toInt(),
-        (height * 0.22).toInt(),
-        (width * 0.70).toInt(),
-        (height * 0.48).toInt(),
+        (width * 0.35).toInt(),
+        (height * 0.35).toInt(),
+        (width * 0.65).toInt(),
+        (height * 0.65).toInt(),
       )
     } else {
       intArrayOf(0, 0, width, height)

@@ -18,6 +18,10 @@ export interface PpgResult {
   ibiMs: number[];
   waveform: number[];
   durationMs: number;
+  /** Breathing rate from the slow baseline wander of the signal; null when unclear. */
+  breathsPerMin?: number | null;
+  /** 0–1, how still the subject stayed (face) or 1 for a covered fingertip. */
+  stillness?: number;
 }
 
 const MIN_BPM = 42;
@@ -89,21 +93,29 @@ export function analyzePpg(samples: RgbSample[], mode: ScanMode): PpgResult {
 
   const meanIbi = mean(ibiMs);
   const bpm = Math.round(60000 / meanIbi);
-  const rmssdMs = ibiMs.length >= 4 ? round1(rmssd(ibiMs)) : null;
+  const rawRmssd = ibiMs.length >= 4 ? round1(rmssd(ibiMs)) : null;
+  // Camera RMSSD above ~150 ms is motion/lighting noise, not real variability.
+  const rmssdMs = rawRmssd != null && rawRmssd <= 150 ? rawRmssd : null;
   const cv = stdev(ibiMs) / meanIbi;
   const coverage = mode === "finger" ? 1 : faceMotionScore(samples);
   const quality = clamp01(0.55 * (1 - clamp01(cv / 0.18)) + 0.45 * coverage);
+  const breathsPerMin = estimateBreathing(raw, fs, durationMs);
 
   if (quality < 0.35) {
     return {
       ok: false,
-      reason: "Signal quality was low. Rest your hand, dim harsh light, and retry.",
+      reason:
+        mode === "face"
+          ? "Signal quality was low. Face a window or soft light, keep your head still, and retry."
+          : "Signal quality was low. Rest your hand, dim harsh light, and retry.",
       bpm,
       rmssdMs,
       quality: round2(quality),
       ibiMs,
       waveform,
       durationMs,
+      breathsPerMin,
+      stillness: round2(coverage),
     };
   }
 
@@ -115,7 +127,29 @@ export function analyzePpg(samples: RgbSample[], mode: ScanMode): PpgResult {
     ibiMs,
     waveform,
     durationMs,
+    breathsPerMin,
+    stillness: round2(coverage),
   };
+}
+
+/**
+ * Breathing modulates the PPG baseline (and blood volume) at 0.1–0.5 Hz.
+ * Low-pass out the pulse, remove the slow drift, then time the remaining peaks.
+ */
+export function estimateBreathing(raw: number[], fs: number, durationMs: number): number | null {
+  if (durationMs < 15000 || fs <= 0) return null;
+  const low = movingAverage(raw, Math.max(2, Math.round(fs * 1.2)));
+  const wander = detrend(low, Math.max(4, Math.round(fs * 10)));
+  const seg = wander.slice(Math.round(fs * 3));
+  if (seg.length < fs * 10) return null;
+  const minDist = Math.max(2, Math.round(fs * 2));
+  const peaks = findPeaks(seg, minDist);
+  if (peaks.length < 3) return null;
+  const gaps: number[] = [];
+  for (let i = 1; i < peaks.length; i++) gaps.push((peaks[i] - peaks[i - 1]) / fs);
+  const rate = 60 / median(gaps);
+  if (!Number.isFinite(rate) || rate < 6 || rate > 30) return null;
+  return Math.round(rate);
 }
 
 function faceMotionScore(samples: RgbSample[]): number {
@@ -203,8 +237,8 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** Synthetic 72 BPM finger signal for tests and the in-app demo scan. */
-export function synthesizeFinger(bpm: number, seconds: number, fs = 30): RgbSample[] {
+/** Synthetic finger signal for tests and the in-app demo scan; optional breathing wander. */
+export function synthesizeFinger(bpm: number, seconds: number, fs = 30, breathsPerMin = 0): RgbSample[] {
   const n = Math.round(seconds * fs);
   const out: RgbSample[] = [];
   const t0 = 1_700_000_000_000;
@@ -212,7 +246,8 @@ export function synthesizeFinger(bpm: number, seconds: number, fs = 30): RgbSamp
     const t = t0 + (i * 1000) / fs;
     const phase = (2 * Math.PI * bpm * i) / (fs * 60);
     const pulse = Math.sin(phase) * 8;
-    out.push({ t, r: 180 + pulse, g: 40 + pulse * 0.2, b: 36 });
+    const breath = breathsPerMin ? Math.sin((2 * Math.PI * breathsPerMin * i) / (fs * 60)) * 5 : 0;
+    out.push({ t, r: 180 + pulse + breath, g: 40 + pulse * 0.2 + breath * 0.2, b: 36 });
   }
   return out;
 }
