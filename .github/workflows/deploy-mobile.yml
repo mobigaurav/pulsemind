@@ -9,7 +9,8 @@
 #   - workflow_dispatch: both | ios | android (build and deploy)
 #
 # Required repo secrets:
-#   iOS:     APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID / _KEY, MATCH_PASSWORD, CERTS_REPO_PAT
+#   iOS:     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64,
+#            IOS_DIST_CERTIFICATE_P12_BASE64, IOS_DIST_CERTIFICATE_PASSWORD (same as Arogya AI)
 #   Android: PLAY_JSON_BASE64, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PROPERTIES
 
 name: Deploy Mind Pulse+
@@ -54,18 +55,16 @@ jobs:
 
       - name: Require App Store secrets
         env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
-          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          CERTS_REPO_PAT: ${{ secrets.CERTS_REPO_PAT }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          IOS_DIST_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DIST_CERTIFICATE_P12_BASE64 }}
+          IOS_DIST_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
         run: |
           missing=0
-          [ -n "$ASC_KEY_ID" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_KEY_ID"; missing=1; }
-          [ -n "$ASC_ISSUER_ID" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_ISSUER_ID"; missing=1; }
-          [ -n "$ASC_KEY" ] || { echo "::error::Missing secret APP_STORE_CONNECT_API_KEY"; missing=1; }
-          [ -n "$MATCH_PASSWORD" ] || { echo "::error::Missing secret MATCH_PASSWORD"; missing=1; }
-          [ -n "$CERTS_REPO_PAT" ] || { echo "::error::Missing secret CERTS_REPO_PAT"; missing=1; }
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64 IOS_DIST_CERTIFICATE_P12_BASE64 IOS_DIST_CERTIFICATE_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::Missing secret $name"; missing=1; }
+          done
           exit $missing
 
       - name: Select Xcode
@@ -133,13 +132,20 @@ jobs:
       - name: Install JS deps
         run: npm ci
 
+      - name: Write Apple Distribution certificate
+        env:
+          IOS_DIST_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DIST_CERTIFICATE_P12_BASE64 }}
+        run: |
+          echo "$IOS_DIST_CERTIFICATE_P12_BASE64" | base64 -d > fastlane/dist.p12
+          chmod 600 fastlane/dist.p12
+
       - name: Signed archive and TestFlight upload
         env:
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          CERTS_REPO_PAT: ${{ secrets.CERTS_REPO_PAT }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          IOS_DIST_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
+          IOS_DIST_CERTIFICATE_P12_PATH: ${{ github.workspace }}/apps/mobile/fastlane/dist.p12
         run: |
           export NODE_BINARY="$(node -p 'process.execPath')"
           bundle exec fastlane ios beta
