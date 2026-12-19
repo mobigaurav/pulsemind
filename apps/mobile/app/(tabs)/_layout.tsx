@@ -18,7 +18,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Today", tabBarIcon: ({ color: c, size }) => <Ionicons name="pulse" color={c} size={size} /> }} />
       <Tabs.Screen name="scan" options={{ title: "Scan", tabBarIcon: ({ color: c, size }) => <Ionicons name="scan" color={c} size={size} /> }} />
-      <Tabs.Screen name="journal" options={{ title: "Journal", tabBarIcon: ({ color: c, size }) => <Ionicons name="book" color={c} size={size} /> }} />
+      <Tabs.Screen name="discover" options={{ title: "Discover", tabBarIcon: ({ color: c, size }) => <Ionicons name="newspaper" color={c} size={size} /> }} />
       <Tabs.Screen name="trends" options={{ title: "Trends", tabBarIcon: ({ color: c, size }) => <Ionicons name="stats-chart" color={c} size={size} /> }} />
       <Tabs.Screen name="you" options={{ title: "You", tabBarIcon: ({ color: c, size }) => <Ionicons name="person" color={c} size={size} /> }} />
     </Tabs>

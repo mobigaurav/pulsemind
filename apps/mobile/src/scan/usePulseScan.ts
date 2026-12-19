@@ -8,7 +8,7 @@ import {
 } from "../../modules/ppg-camera";
 import { analyzePpg, fingerCovered, synthesizeFinger, type PpgResult, type ScanMode } from "@/signal/ppg";
 
-const DURATION: Record<ScanMode, number> = { finger: 16_000, face: 22_000 };
+const DURATION: Record<ScanMode, number> = { finger: 16_000, face: 30_000 };
 
 export function usePulseScan(mode: ScanMode) {
   const [samples, setSamples] = useState<PpgSample[]>([]);
@@ -66,7 +66,7 @@ export function usePulseScan(mode: ScanMode) {
       // Web preview cannot open the native camera module; run a labeled demo.
       setRunning(true);
       started.current = Date.now();
-      const demo = synthesizeFinger(72, DURATION[mode] / 1000);
+      const demo = synthesizeFinger(72, DURATION[mode] / 1000, 30, 12);
       let i = 0;
       timer.current = setInterval(() => {
         const chunk = demo.slice(i, i + 3);
