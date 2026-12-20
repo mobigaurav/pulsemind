@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 
 import { color } from "@/design/tokens";
 
@@ -226,44 +226,6 @@ function EmptyOverlay({ height }: { height: number }) {
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, height, alignItems: "center", justifyContent: "center" }}>
       <Text style={{ color: color.text.muted, fontSize: 12 }}>No data yet for this period</Text>
     </View>
-  );
-}
-
-/** Concentric activity rings (Move / Exercise / Stand style). */
-export function ActivityRings({
-  rings,
-  size = 128,
-}: {
-  rings: { progress: number; color: string }[];
-  size?: number;
-}) {
-  const strokeW = size * 0.1;
-  return (
-    <Svg width={size} height={size}>
-      {rings.map((r, i) => {
-        const radius = size / 2 - strokeW / 2 - i * (strokeW + 3);
-        const c = 2 * Math.PI * radius;
-        const p = Math.max(0, Math.min(1, r.progress));
-        return (
-          <G key={i}>
-            <Circle cx={size / 2} cy={size / 2} r={radius} stroke={r.color} strokeOpacity={0.18} strokeWidth={strokeW} fill="none" />
-            {p > 0 ? (
-            <Circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              stroke={r.color}
-              strokeWidth={strokeW}
-              fill="none"
-              strokeLinecap="round"
-              strokeDasharray={`${c * p} ${c}`}
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            />
-            ) : null}
-          </G>
-        );
-      })}
-    </Svg>
   );
 }
 

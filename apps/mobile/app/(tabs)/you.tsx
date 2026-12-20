@@ -17,7 +17,7 @@ import { cancelDailyReminder, requestReminderPermission, scheduleDailyReminder }
 import { useAppStore } from "@/store/appStore";
 import { BREATH_SOUNDS } from "@/store/types";
 
-const SYNCED = ["Heart rate", "HRV", "Resting HR", "Sleep", "Steps", "Activity rings", "Workouts", "Blood oxygen", "Breathing", "VO₂ max", "Mindful minutes", "Blood pressure", "Temperature", "Weight", "Noise"];
+const SYNCED = ["Heart rate", "HRV", "Resting HR", "Sleep", "Steps", "Activity goals", "Workouts", "Blood oxygen", "Breathing", "VO₂ max", "Mindful minutes", "Blood pressure", "Temperature", "Weight", "Noise"];
 
 export default function YouScreen() {
   const settings = useAppStore((s) => s.settings);
@@ -111,7 +111,7 @@ export default function YouScreen() {
             </View>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {(Platform.OS === "android" ? SYNCED.filter((s) => !["Mindful minutes", "Noise", "Activity rings"].includes(s)) : SYNCED).map((s) => (
+            {(Platform.OS === "android" ? SYNCED.filter((s) => !["Mindful minutes", "Noise", "Activity goals"].includes(s)) : SYNCED).map((s) => (
               <View key={s} style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99, backgroundColor: color.bg.muted }}>
                 <Text style={{ color: color.text.secondary, fontSize: 11, fontWeight: "600" }}>{s}</Text>
               </View>
