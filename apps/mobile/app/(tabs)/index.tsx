@@ -14,7 +14,7 @@ import { STRESS_SCORE_NOTE } from "@/legal/copy";
 import { buildBaseline, computeStress } from "@/score/engine";
 import { levelFor } from "@/score/mind";
 import { calendarDays, lastNDays, todayVitals, useAppStore } from "@/store/appStore";
-import { ActivityRings, LineChart } from "@/viz/charts";
+import { LineChart } from "@/viz/charts";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -39,14 +39,11 @@ export default function TodayScreen() {
   const lastMind = scans.find((s) => s.mode === "face" && s.mind);
   const lastHeart = scans.find((s) => s.mode === "finger");
 
-  const moveGoal = snap?.moveGoalKcal ?? 500;
-  const exGoal = snap?.exerciseGoalMinutes ?? 30;
-  const standGoal = snap?.standGoalHours ?? 12;
+  const kcalGoal = snap?.moveGoalKcal ?? 500;
+  const minutesGoal = snap?.exerciseGoalMinutes ?? 30;
   const kcal = snap?.activeEnergyKcal ?? today?.activeEnergyKcal ?? null;
   const exMin = snap?.exerciseMinutes ?? today?.exerciseMinutes ?? null;
-  const stand = snap?.standHours ?? null;
-  // Stand hours are an Apple Watch metric; Health Connect has no equivalent.
-  const hasStand = Platform.OS === "ios";
+  const steps = today?.steps ?? null;
 
   async function connect() {
     const ok = await connectHealth();
@@ -124,7 +121,7 @@ export default function TodayScreen() {
             <Body muted>
               {Platform.OS === "android"
                 ? "Bring in heart rate, HRV, sleep, steps, workouts, blood oxygen, breathing, VO₂ max and more from Galaxy Watch, Pixel Watch, Fitbit, Garmin, Oura and other apps that sync to Health Connect."
-                : "Bring in heart rate, HRV, sleep, activity rings, workouts, blood oxygen, breathing, VO₂ max and more from your iPhone and Apple Watch."}
+                : "Bring in heart rate, HRV, sleep, activity, workouts, blood oxygen, breathing, VO₂ max and more from your iPhone and Apple Watch."}
             </Body>
             <PrimaryButton label="Connect" tone="glow" onPress={() => void connect()} />
           </Card>
@@ -162,27 +159,12 @@ export default function TodayScreen() {
         </Pressable>
 
         <SectionHeader title="Activity" />
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
-          <ActivityRings
-            size={120}
-            rings={[
-              { progress: (kcal ?? 0) / moveGoal, color: "#FF3B5C" },
-              { progress: (exMin ?? 0) / exGoal, color: "#B4FF39" },
-              ...(hasStand ? [{ progress: (stand ?? 0) / standGoal, color: "#3BE8FF" }] : []),
-            ]}
-          />
-          <View style={{ flex: 1, gap: 8 }}>
-            <RingLegend tint="#FF3B5C" label="Move" value={`${fmt(kcal)}/${Math.round(moveGoal)}`} unit="kcal" />
-            <RingLegend tint="#B4FF39" label="Exercise" value={`${fmt(exMin)}/${Math.round(exGoal)}`} unit="min" />
-            {hasStand ? (
-              <RingLegend tint="#3BE8FF" label="Stand" value={`${fmt(stand)}/${Math.round(standGoal)}`} unit="h" />
-            ) : (
-              <RingLegend tint="#FFB86B" label="Steps" value={today?.steps != null ? Math.round(today.steps).toLocaleString() : "—"} unit="" />
-            )}
-          </View>
+        <Card style={{ gap: 16 }}>
+          <ActivityBar icon="footsteps" tint={color.accent.glow} label="Steps" value={steps} goal={STEP_GOAL} unit="steps" />
+          <ActivityBar icon="flash" tint={color.accent.calm} label="Active minutes" value={exMin} goal={minutesGoal} unit="min" />
+          <ActivityBar icon="flame" tint={color.status.watch} label="Active calories" value={kcal} goal={kcalGoal} unit="kcal" />
         </Card>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          <StatTile icon="footsteps" tint="#FFB86B" label="Steps" value={today?.steps != null ? Math.round(today.steps).toLocaleString() : "—"} />
           <StatTile icon="map" tint={color.status.ok} label="Distance" value={snap?.distanceKm != null ? snap.distanceKm.toFixed(2) : today?.distanceKm != null ? today.distanceKm.toFixed(2) : "—"} unit="km" />
           {snap?.flightsClimbed != null ? (
             <StatTile icon="trending-up" tint="#C9B6FF" label="Flights climbed" value={fmt(snap.flightsClimbed)} />
@@ -249,14 +231,43 @@ function QuickAction({ icon, tint, label, onPress }: { icon: IconName; tint: str
   );
 }
 
-function RingLegend({ tint, label, value, unit }: { tint: string; label: string; value: string; unit: string }) {
+const STEP_GOAL = 8000;
+
+function ActivityBar({
+  icon,
+  tint,
+  label,
+  value,
+  goal,
+  unit,
+}: {
+  icon: IconName;
+  tint: string;
+  label: string;
+  value: number | null;
+  goal: number;
+  unit: string;
+}) {
+  const progress = value == null || goal <= 0 ? 0 : Math.min(1, value / goal);
+  const met = value != null && value >= goal;
   return (
-    <View>
-      <Text style={{ color: tint, fontWeight: "700", fontSize: 12 }}>{label}</Text>
-      <Text style={{ color: color.text.primary, fontWeight: "800", fontSize: 17 }}>
-        {value}
-        <Text style={{ color: color.text.muted, fontSize: 12, fontWeight: "600" }}> {unit}</Text>
-      </Text>
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: `${tint}22`, alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name={icon} size={16} color={tint} />
+        </View>
+        <Text style={{ color: color.text.secondary, fontWeight: "600", flex: 1 }}>{label}</Text>
+        <Text style={{ color: color.text.primary, fontWeight: "800", fontSize: 16 }}>
+          {value == null ? "—" : Math.round(value).toLocaleString()}
+          <Text style={{ color: color.text.muted, fontSize: 12, fontWeight: "600" }}>
+            {` / ${Math.round(goal).toLocaleString()} ${unit}`}
+          </Text>
+        </Text>
+        {met ? <Ionicons name="checkmark-circle" size={16} color={color.status.ok} /> : null}
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
+        {progress > 0 ? <View style={{ width: `${progress * 100}%`, height: "100%", borderRadius: 4, backgroundColor: tint }} /> : null}
+      </View>
     </View>
   );
 }

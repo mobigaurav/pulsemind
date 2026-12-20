@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,12 +12,12 @@ import { color, radius, space } from "@/design/tokens";
 import { healthStoreName, openHealthSettings } from "@/health";
 import { connectHealth } from "@/health/connect";
 import { useHealthSync } from "@/health/useHealthSync";
-import { PRIVACY_URL, TERMS_URL } from "@/legal/copy";
+import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/legal/copy";
 import { cancelDailyReminder, requestReminderPermission, scheduleDailyReminder } from "@/reminders/local";
 import { useAppStore } from "@/store/appStore";
 import { BREATH_SOUNDS } from "@/store/types";
 
-const SYNCED = ["Heart rate", "HRV", "Resting HR", "Sleep", "Steps", "Activity rings", "Workouts", "Blood oxygen", "Breathing", "VO₂ max", "Mindful minutes", "Blood pressure", "Temperature", "Weight", "Noise"];
+const SYNCED = ["Heart rate", "HRV", "Resting HR", "Sleep", "Steps", "Activity goals", "Workouts", "Blood oxygen", "Breathing", "VO₂ max", "Mindful minutes", "Blood pressure", "Temperature", "Weight", "Noise"];
 
 export default function YouScreen() {
   const settings = useAppStore((s) => s.settings);
@@ -29,7 +29,6 @@ export default function YouScreen() {
   const snapshot = useAppStore((s) => s.snapshot);
   const { refresh } = useHealthSync();
   const [busy, setBusy] = useState(false);
-  const support = (Constants.expoConfig?.extra as { supportEmail?: string } | undefined)?.supportEmail;
 
   async function toggleReminder(on: boolean) {
     if (on) {
@@ -112,7 +111,7 @@ export default function YouScreen() {
             </View>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {(Platform.OS === "android" ? SYNCED.filter((s) => !["Mindful minutes", "Noise", "Activity rings"].includes(s)) : SYNCED).map((s) => (
+            {(Platform.OS === "android" ? SYNCED.filter((s) => !["Mindful minutes", "Noise", "Activity goals"].includes(s)) : SYNCED).map((s) => (
               <View key={s} style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99, backgroundColor: color.bg.muted }}>
                 <Text style={{ color: color.text.secondary, fontSize: 11, fontWeight: "600" }}>{s}</Text>
               </View>
@@ -180,13 +179,11 @@ export default function YouScreen() {
         <SectionHeader title="Legal & support" />
         <Card style={{ paddingVertical: 4 }}>
           <ListRow icon="shield-checkmark-outline" tint={color.status.info} title="Wellness disclaimer" subtitle="What our scores can and can't tell you" onPress={() => router.push("/legal/disclaimer")} />
-          <ListRow icon="lock-closed-outline" tint={color.status.ok} title="Privacy" subtitle="How your data stays on device" onPress={() => router.push("/legal/privacy")} />
-          <ListRow icon="document-text-outline" tint={color.accent.calm} title="Terms of use" onPress={() => router.push("/legal/terms")} />
+          <ListRow icon="lock-closed-outline" tint={color.status.ok} title="Privacy" subtitle="How your data stays on device" external onPress={() => openWeb(PRIVACY_URL)} />
+          <ListRow icon="document-text-outline" tint={color.accent.calm} title="Terms of use" external onPress={() => openWeb(TERMS_URL)} />
           <ListRow icon="globe-outline" tint={color.accent.glow} title="Privacy policy" subtitle="Full policy on the web" external onPress={() => openWeb(PRIVACY_URL)} />
           <ListRow icon="globe-outline" tint={color.accent.glow} title="Terms of service" subtitle="Full terms on the web" external onPress={() => openWeb(TERMS_URL)} />
-          {support ? (
-            <ListRow icon="mail-outline" tint={color.status.watch} title="Contact support" subtitle={support} external last onPress={() => void Linking.openURL(`mailto:${support}?subject=Mind%20Pulse%2B%20support`)} />
-          ) : null}
+          <ListRow icon="help-circle-outline" tint={color.status.watch} title="Contact & support" subtitle="Help and feedback on the web" external last onPress={() => openWeb(SUPPORT_URL)} />
         </Card>
 
         <Pressable

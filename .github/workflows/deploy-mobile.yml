@@ -155,6 +155,8 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'both' || inputs.platform == 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write   # publish the shareable APK as a public GitHub Release
     defaults:
       run:
         working-directory: apps/mobile
@@ -255,6 +257,27 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/release/MindPulse.apk
           retention-days: 30
           if-no-files-found: error
+
+      # Actions artifacts always need a GitHub login; release assets on a public repo don't.
+      - name: Publish APK to public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./app.json').expo.version")"
+          code="$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' android/app/build.gradle | head -1)"
+          tag="android-v${version}-${code}"
+          apk=android/app/build/outputs/apk/release/MindPulse.apk
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Mind Pulse+ ${version} (Android ${code})" \
+              --notes "Android APK for sideloading. On the phone, allow installs from your browser or file manager, then open MindPulse.apk. Not for Play users: Play builds are signed differently, so uninstall this APK before installing from Play." \
+              --latest
+          fi
+          echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/MindPulse.apk" >> "$GITHUB_STEP_SUMMARY"
 
   android-deploy:
     name: Play internal
