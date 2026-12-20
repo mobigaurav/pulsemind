@@ -232,12 +232,13 @@ jobs:
             credentials/vedic-ai-upload-key.keystore \
             credentials/keystore.properties
 
-      - name: Build signed AAB
+      - name: Build signed AAB and APK
         env:
           PLAY_JSON_KEY_PATH: ${{ github.workspace }}/apps/mobile/fastlane/play-service-account.json
         run: |
           export NODE_BINARY="$(node -p 'process.execPath')"
           bundle exec fastlane android make_aab
+          cp android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/MindPulse.apk
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
@@ -245,6 +246,14 @@ jobs:
           name: play-aab
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload shareable APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MindPulse-apk
+          path: apps/mobile/android/app/build/outputs/apk/release/MindPulse.apk
+          retention-days: 30
           if-no-files-found: error
 
   android-deploy:
