@@ -118,9 +118,6 @@
       "./plugins/withWatchApp",
       "expo-font",
       "expo-web-browser"
-    ],
-    "extra": {
-      "supportEmail": "choti2792@gmail.com"
-    }
+    ]
   }
 }

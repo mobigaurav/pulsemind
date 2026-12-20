@@ -6,6 +6,8 @@ export const PRIVACY_URL =
   "https://gaurav-portfolio-gaurav-kumars-projects-4cec24f5.vercel.app/policies/pulsemind/privacy";
 export const TERMS_URL =
   "https://gaurav-portfolio-gaurav-kumars-projects-4cec24f5.vercel.app/policies/pulsemind/terms";
+export const SUPPORT_URL =
+  "https://gaurav-portfolio-gaurav-kumars-projects-4cec24f5.vercel.app/apps/pulsemind/support";
 
 export const WELLNESS_DISCLAIMER =
   "Mind Pulse+ provides general wellness and educational information based on data you share with it. It is not a medical device, does not diagnose or treat any condition, and is not a substitute for advice from a qualified healthcare professional.";
