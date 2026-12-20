@@ -36,6 +36,13 @@ def prebuild!(platform)
   end
 end
 
+def set_ios_build_number!(build_number)
+  plist = File.join(IOS_DIR, ios_phone_target, "Info.plist")
+  UI.user_error!("Missing #{plist}") unless File.exist?(plist)
+  sh("/usr/libexec/PlistBuddy", "-c", "Set :CFBundleVersion #{build_number}", plist)
+  UI.success("iOS CFBundleVersion #{build_number}")
+end
+
 # expo-notifications always adds aps-environment. Mind Pulse+ uses local reminders only,
 # and the 2.x App ID profile has no push entitlement, so signing fails unless we remove it.
 def strip_push_entitlement!
@@ -154,6 +161,9 @@ platform :ios do
     watch_profile = app_store_profile(api_key, WATCH_APP_ID)
 
     build_number = latest_testflight_build_number(api_key: api_key, app_identifier: MAIN_APP_ID).to_i + 1
+    # Expo writes CFBundleVersion from app.json (a literal "4"), so the xcargs override below
+    # never reaches the binary. Apple then rejects the upload as a duplicate of an existing build.
+    set_ios_build_number!(build_number)
 
     pod_install!
 
