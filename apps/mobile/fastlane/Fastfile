@@ -19,6 +19,7 @@ IOS_XCARGS_CHECKS = "-skipPackagePluginValidation -skipMacroValidation"
 
 ANDROID_GRADLE = File.join(MOBILE, "android", "app", "build.gradle")
 ANDROID_AAB = File.join(MOBILE, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab")
+ANDROID_APK = File.join(MOBILE, "android", "app", "build", "outputs", "apk", "release", "app-release.apk")
 ANDROID_PACKAGE = "com.playingview.mobigaurav.MindPulse"
 
 def ios_phone_target
@@ -208,7 +209,7 @@ platform :ios do
 end
 
 platform :android do
-  desc "Build a Play-signed release Android App Bundle (no upload)"
+  desc "Build a Play-signed release Android App Bundle and shareable APK (no upload)"
   lane :make_aab do
     props = File.join(MOBILE, "credentials", "keystore.properties")
     UI.user_error!("Missing apps/mobile/credentials/keystore.properties") unless File.exist?(props)
@@ -222,10 +223,10 @@ platform :android do
 
     gradle(
       project_dir: File.join(MOBILE, "android"),
-      task: "bundle",
-      build_type: "Release"
+      tasks: ["bundleRelease", "assembleRelease"]
     )
     UI.user_error!("AAB not found at #{ANDROID_AAB}") unless File.exist?(ANDROID_AAB)
+    UI.user_error!("APK not found at #{ANDROID_APK}") unless File.exist?(ANDROID_APK)
   end
 
   desc "Upload the built AAB to the Play internal track"
